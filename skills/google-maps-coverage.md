@@ -92,16 +92,20 @@ when they ask for "all of them".
 
 ## What each extra search added
 
-The same sweep, one search at a time, best search first. Each row counts only websites the searches before it had
-not found.
+The same sweep, one search at a time, best search first. Each row counts only companies the searches before it had
+not found. This table is counted on real HVAC companies: we read all 3,704 distinct websites the Houston HVAC test
+returned and kept the 1,075 whose website says they do heating or air conditioning. Every other table in this file
+is counted by Google category, which is rougher: 188 of those 1,075 sit under a category that does not say HVAC, and
+255 websites under an HVAC category are not HVAC companies. Counted the strict way, five Places searches found 81%
+(the category count says 85%), both Places forms 84% (90%), and one tile search on top 95% (96%).
 
-| HVAC in Houston | Credits | New websites | Share so far | Credits per new website |
+| Search | Credits | New HVAC companies | Share so far | Credits per new company |
 |---|---|---|---|---|
-| 1. hvac contractor | 1,004 | 958 | 71% | 1 |
-| 2. ac repair | 731 | 101 | 79% | 7 |
-| 3. air duct cleaning | 811 | 83 | 85% | 10 |
-| 4. air conditioning repair | 212 | 3 | 85% | 71 |
-| 5. heating contractor | 115 | 0 | 85% | nothing new |
+| 1. hvac contractor | 1,004 | 751 | 70% | 1 |
+| 2. ac repair | 731 | 66 | 76% | 11 |
+| 3. air duct cleaning | 811 | 47 | 80% | 17 |
+| 4. air conditioning repair | 212 | 4 | 81% | 53 |
+| 5. heating contractor | 115 | 0 | 81% | nothing new |
 
 It differs by niche. Veterinarians: the first search found 180 websites (91%) and the next four added 10 between
 them. Doctors: the first found 1,070 (52%), the second added 328 at about 4 credits each, the third 137 at about 7,

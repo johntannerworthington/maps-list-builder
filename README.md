@@ -33,21 +33,21 @@ stopped near 76%. The cost was 1,851 to 4,702 Serper credits a niche.
 
 Getting more is possible and it gets expensive fast. For HVAC:
 
-| Pass | Credits | Share of the websites | Credits per added website |
+| Pass | Credits | Share of the real HVAC companies | Credits per added company |
 |---|---|---|---|
-| Five searches, one per zip code (what this folder runs) | 2,873 | 85% | 2.5 |
-| The same searches sent a second way | 6,218 more | 90% | 105 |
-| One Google Maps tile search over the whole city | 19,167 more | 96% | 220 |
+| Five searches, one per zip code (what this folder runs) | 2,873 | 81% | 3 |
+| The same searches sent a second way | 6,218 more | 84% | 155 |
+| One Google Maps tile search over the whole city | 19,167 more | 95% | 173 |
 
-Each search you add finds fewer new companies than the one before. The same HVAC test, one search at a time:
+Each search you add finds fewer new companies than the one before. The same HVAC test, one search at a time, counting only companies whose website says they do heating or air conditioning (we read all 3,704 websites the test returned; 1,075 were real HVAC companies):
 
-| Search | Credits | New websites | Share so far | Credits per new website |
+| Search | Credits | New HVAC companies | Share so far | Credits per new company |
 |---|---|---|---|---|
-| 1. hvac contractor | 1,004 | 958 | 71% | 1 |
-| 2. ac repair | 731 | 101 | 79% | 7 |
-| 3. air duct cleaning | 811 | 83 | 85% | 10 |
-| 4. air conditioning repair | 212 | 3 | 85% | 71 |
-| 5. heating contractor | 115 | 0 | 85% | nothing new |
+| 1. hvac contractor | 1,004 | 751 | 70% | 1 |
+| 2. ac repair | 731 | 66 | 76% | 11 |
+| 3. air duct cleaning | 811 | 47 | 80% | 17 |
+| 4. air conditioning repair | 212 | 4 | 81% | 53 |
+| 5. heating contractor | 115 | 0 | 81% | nothing new |
 
 It differs by niche, so you decide where to stop. Ask Claude Code "how much am I paying for each extra company?"
 after a run, or tell it a limit before one.
