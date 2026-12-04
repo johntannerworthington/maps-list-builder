@@ -90,22 +90,41 @@ for each one.
 Dentists gave the same shape: 3 credits per website for the sweep, then 190, then 336. Show the student this table
 when they ask for "all of them".
 
-## What each extra search added
+## What each extra search added (the numbers to trust)
 
-The same sweep, one search at a time, best search first. Each row counts only companies the searches before it had
-not found. This table is counted on real HVAC companies: we read all 3,704 distinct websites the Houston HVAC test
-returned and kept the 1,075 whose website says they do heating or air conditioning. Every other table in this file
-is counted by Google category, which is rougher: 188 of those 1,075 sit under a category that does not say HVAC, and
-255 websites under an HVAC category are not HVAC companies. Counted the strict way, five Places searches found 81%
-(the category count says 85%), both Places forms 84% (90%), and one tile search on top 95% (96%).
+"Real HVAC companies" means companies whose website says they do heating or air conditioning: we read all 4,698 websites that any of our Houston HVAC runs returned, and 1,517 were. The search figures are the average of three runs made with the retry for empty pages. These are the only figures in this file measured with the retry and counted on websites that were read. The
+other tables were measured before the retry existed and are counted by Google category, so they understate what a
+Places sweep finds: use them to compare niches, not as coverage figures.
 
 | Search | Credits | New HVAC companies | Share so far | Credits per new company |
 |---|---|---|---|---|
-| 1. hvac contractor | 1,004 | 751 | 70% | 1 |
-| 2. ac repair | 731 | 66 | 76% | 11 |
-| 3. air duct cleaning | 811 | 47 | 80% | 17 |
-| 4. air conditioning repair | 212 | 4 | 81% | 53 |
-| 5. heating contractor | 115 | 0 | 81% | nothing new |
+| 1. hvac contractor | about 1,040 | 885 | 58% | 1.2 |
+| 2. ac repair | about 1,020 | 127 | 67% | 7 to 10 |
+| 3. air duct cleaning | about 1,120 | 113 | 74% | 9 to 11 |
+| 4. air conditioning repair | about 940 | 51 | 78% | 16 to 21 |
+| 5. heating contractor | about 1,050 | 66 | 82% | 14 to 18 |
+
+| Pass | Credits so far | Share of the real HVAC companies |
+|---|---|---|
+| Five searches, one per zip code, run once (what this folder runs) | about 5,100 | 82% |
+| The same five searches run a second time | about 10,300 | 88% |
+| Run a third time | about 15,500 | 91% |
+| Plus the same searches sent a second way | about 21,700 | 92% |
+| Plus one Google Maps tile search over the whole city | about 40,900 | 98% |
+
+One Maps tile search at zoom 15 over the city found 893 of the 1,517 (59%) for 19,167 credits, about what one
+Places zip search found for about 1,040.
+
+## The same search does not return the same list twice
+
+- Places by zip code: one run of a search found 79% to 90% of what three runs of it found. Five searches run once
+  found 82% of the real HVAC companies, twice 88%, three times 91%.
+- Maps tiles: 40 zoom 15 tiles, one search, three passes. Only 1 tile returned the same listings all three times,
+  but because tiles overlap, one pass held 96% of what the three found.
+- Serper also returns empty or short pages for searches that have results, most of all when many near-identical
+  queries are sent together (confirmed by Serper support, 3 December 2026). `run_queries.py` asks such a page again.
+- So never call one run "the whole list". If the student wants more after five searches, a second run of the same
+  searches is the next step: say what it will cost (about the same again) and what it added in our test (6 points).
 
 It differs by niche. Veterinarians: the first search found 180 websites (91%) and the next four added 10 between
 them. Doctors: the first found 1,070 (52%), the second added 328 at about 4 credits each, the third 137 at about 7,
@@ -212,7 +231,6 @@ How to use it:
 ## What we have not tested
 
 - Any city other than Houston, and Places zip sweeps in rural areas.
-- Whether running the same search again later returns different businesses.
 - Very dense consumer niches such as restaurants.
 - Combining several categories in a category export.
 

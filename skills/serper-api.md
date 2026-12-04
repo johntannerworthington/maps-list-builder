@@ -52,7 +52,12 @@ New accounts get free credits (the home page said 2,500 on 1 December 2026). Che
 | 401 / 403 | Bad key or out of credit | **Stop the run.** Do not retry. Do not record the queries as done |
 | 429, 5xx, network error | Throttled or a temporary problem | Wait `min(30, 2**attempt + random)` seconds, try again, up to 5 times |
 
-An empty page still costs a credit, and a 200 with an empty `places` list is how Serper says "no more results".
+An empty page still costs a credit. A 200 with an empty `places` list usually means "no more results", but not
+always: Serper support confirmed (3 December 2026) that under load, and most of all when many near-identical queries
+are sent together, a search that has results can come back empty, with nothing in the response to mark it. A short
+page is not always the last page either. Their rule: ask an empty page again after a few seconds, and treat a query as
+finished only after two empty answers in a row. Spread similar queries out over time. `run_queries.py` does both
+(`RETRY_EMPTY_FIRST`, `RETRY_SHORT`, `RETRY_WAIT`, and a mixed-up send order). Do not remove them.
 
 ## Google Maps listings: `/places`
 

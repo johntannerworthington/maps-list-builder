@@ -39,7 +39,7 @@ Do these in order. Do not skip steps.
 5. **Show the cost, and get a yes.** Run `python3 make_queries.py --name <short-name>` and then
    `python3 run_queries.py --name <short-name> --estimate`. Tell them in plain words: how many searches, how many zip
    codes, how many queries, and the credits as a range: the minimum is one credit per query, the likely figure is about
-   8 to 11 credits per query (measured on the example, a different trade or place can differ), the maximum is on the
+   8 to 13 credits per query (measured on the example, a different trade or place can differ), the maximum is on the
    screen. Turn the likely range into dollars at their plan's price (Starter was $1.00 per 1,000 credits, Standard
    $0.75, Scale $0.50, Ultimate $0.30 on 1 December 2026). Do not run anything that spends until they have said yes to
    that amount in the chat. For a whole state or `all`, say the amount is large and ask a second time. Also ask what
@@ -86,15 +86,20 @@ Do these in order. Do not skip steps.
    search cost about 10 credits for each new company". Turn it into dollars at their plan's price. Answer the same
    way whenever they ask "how much am I paying for every additional company?" or "is another search worth it?".
    They decide where to stop: if they give you a limit ("stop when a company costs more than 20 credits"), keep to it.
-   To find out before paying for everything, run one search at a time: the queries file is ordered search by search,
-   so `--limit <zip codes>` runs the first search, `--limit <2 x zip codes>` adds the second (finished queries are
+   To find out before paying for everything, run one search at a time: the queries file is ordered search by search
+   (the script mixes the order only when it sends them), so `--limit <zip codes>` runs the first search, `--limit <2 x zip codes>` adds the second (finished queries are
    not paid for again), and so on. Report the cost per new company after each one and ask whether to go on. A search
    that adds little does not prove the list is complete: see the coverage skill.
+   **A second pass.** The same search does not return the same list twice. If the student wants more after their
+   searches are done, `python3 run_queries.py --name <short-name> --pass 2 --estimate` shows the cost (about the
+   same again), and without `--estimate` it asks every query again and adds only businesses that are not in the
+   file yet. In our Houston test a second pass of five searches took the list from 82% to 88% of the real HVAC
+   companies and doubled the credits, so offer it after more searches, not before. Get a yes for the amount first.
 
 10. **Say how complete the list is, honestly.** Read `skills/google-maps-coverage.md` first. Tell the student the list
    is "most of what Google Maps shows for these searches", not "every business that exists". In our Houston test,
-   five differently worded searches found 83% to 96% of the websites in six of seven niches, and doctors stopped
-   near 76%. Quote those as Houston numbers, not as a promise for their niche. If they ask for more, explain the two
+   five differently worded searches, run once, found 82% of the real HVAC companies, and a second run of the same
+   searches took that to 88%. The same search does not return the same list twice. Quote those as Houston numbers, not as a promise for their niche. If they ask for more, explain the two
    paid upgrades in that file (the second Places form, then Maps tiles), what each cost per extra business in our
    test, and that the scripts in this folder do not run them: you would have to write that pass, with an estimate
    and a yes first. Do not offer the upgrades unasked for a small niche.

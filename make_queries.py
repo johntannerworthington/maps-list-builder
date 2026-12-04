@@ -28,7 +28,7 @@ import argparse, csv, difflib, pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE / 'out'
 MAX_PAGES = 20                    # run_queries.py stops a query after this many pages unless told otherwise
-LIKELY_PAGES = (8, 11)            # pages a query took on average: 8.04 in the first Houston run, 10.96 in the reference run (1 Dec 2026)
+LIKELY_PAGES = (8, 13)            # credits a query on average: 8.04 and 10.96 in the 1 Dec 2026 runs, 12.9 on 4 Dec 2026 (with pages asked again)
 
 
 def read_lines(path):
@@ -116,7 +116,7 @@ def main():
     print(f'Cost: at least {n:,} Serper credits (one credit is one page, and every query is at least one page).')
     print(f'      At most {n * MAX_PAGES:,} if every query ran {MAX_PAGES} pages.')
     print(f'      Likely about {n * LIKELY_PAGES[0]:,} to {n * LIKELY_PAGES[1]:,} credits: the example runs took '
-          f'{LIKELY_PAGES[0]} to {LIKELY_PAGES[1]} pages a query on average. Yours can differ.')
+          f'{LIKELY_PAGES[0]} to {LIKELY_PAGES[1]} credits a query on average. Yours can differ.')
 
 
 if __name__ == '__main__':

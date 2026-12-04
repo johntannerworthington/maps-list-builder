@@ -42,7 +42,17 @@ How it works, in five ideas:
 
   RATE LIMIT. Your Serper plan allows some number of requests a second. We send at most that many (--qps, or
   SERPER_QPS in .env). Too high and Serper refuses requests; too low and the run takes hours. Every query of every
-  search goes into the pool at once, in order, so the pool can keep as many requests in flight as the limit needs.
+  search goes into the pool at once, so the pool can keep as many requests in flight as the limit needs.
+
+  MIXED ORDER. The queries are sent in a mixed-up order, not search by search. Serper support told us (3 December
+  2026) that many near-identical queries sent together make empty answers more likely, even under the rate limit, so
+  we do not send one search to every zip code back to back. The per-search table is not affected: a business that
+  two searches both returned is credited to the one that comes first in searches.txt, whichever answer arrived first.
+  (The "search" column of a row names the search whose answer arrived first, which can be a later one.)
+
+  SECOND PASS. The same search does not return the same list twice. --pass 2 asks every query again and adds only the
+  businesses that are not in the file yet (it costs about as much as the first pass; in our Houston test a second pass
+  of five searches took the list from 82% to 88% of the real HVAC companies). --pass 3 does it once more.
 
 Three files in out/ make a stopped run resumable. All three are only ever added to while searching:
   <name>.csv       the rows we kept
@@ -62,8 +72,11 @@ HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE / 'out'
 URL = 'https://google.serper.dev/places'
 PAGE_SIZE = 10                    # a page with fewer places than this is the last page
+RETRY_EMPTY_FIRST = 3             # ask an empty first page this many more times before believing it
+RETRY_SHORT = 2                   # ask any other short page this many more times
+RETRY_WAIT = 4                    # seconds between those tries (Serper support, 3 December 2026: "a few seconds")
 DEFAULT_QPS = 5
-LIKELY_PAGES = (8, 11)           # pages a query took on average: 8.04 in the first Houston run, 10.96 in the reference run (1 Dec 2026)
+LIKELY_PAGES = (8, 13)            # credits a query on average: 8.04 and 10.96 in the 1 Dec 2026 runs, 12.9 on 4 Dec 2026 (with pages asked again)
 GOTO = 'https://www.google.com/goto?'
 RESOLVE_URL = 'https://google.serper.dev/resolve'
 # What we measured on 1 December 2026 (see the docstring): /resolve handles at most 25 links a call; 8 calls at once
@@ -366,7 +379,7 @@ def pick_name(arg):
 def one_query(q, key, limiter, max_pages, stopped, budget):
     """Run every page of one query, in order. Returns a dict, or None if the run was stopped before it started.
     Nothing is written here: the caller writes the rows, so a query is saved whole or not at all."""
-    places, credits, page, empty_last, hit_cap = [], 0, 0, 0, 0
+    places, credits, page, empty_last, hit_cap, retries = [], 0, 0, 0, 0, 0
     while page < max_pages:
         if stopped.is_set():
             return {'aborted': True, 'credits': credits} if credits else None
@@ -381,17 +394,36 @@ def one_query(q, key, limiter, max_pages, stopped, budget):
             credits += c
             budget.add(c)
             got = d.get('places') or []
+            # A short or empty page is not proof that the list ended. In our tests the same page came back empty
+            # one time and full the next (3 December 2026: "heating contractor" in 97 Houston zip codes was empty
+            # for 56 of them on one pass and 66 on the next, and only 40 were empty both times). So ask again
+            # before believing it: up to 3 more times for an empty first page, 2 more for any other short page.
+            tries = RETRY_EMPTY_FIRST if (page == 1 and not got) else RETRY_SHORT
+            while len(got) < PAGE_SIZE and tries > 0 and not stopped.is_set():
+                tries -= 1
+                time.sleep(RETRY_WAIT)
+                status2, d2 = post({'q': q['query'], 'gl': 'us', 'hl': 'en', 'page': page}, key, limiter)
+                if status2 != 200:
+                    break
+                c2 = d2.get('credits', 1)
+                c2 = c2 if isinstance(c2, int) else 1
+                credits += c2
+                budget.add(c2)
+                retries += 1
+                again = d2.get('places') or []
+                if len(again) > len(got):
+                    got = again
             places.extend((p, page) for p in got)
             if len(got) < PAGE_SIZE:
                 empty_last = 0 if got else 1
-                break                                    # a short page is the last page
+                break                                    # short every time we asked: the last page
             if page == max_pages:
                 hit_cap = 1                              # we stopped because of --max-pages, not because Maps ran out
         elif status == 400:
             break                                        # Serper says this query is bad: treat it as empty
         else:
             return {'failed': True, 'credits': credits, 'pages': page, 'query': q['query'], 'why': f'HTTP {status} {d}'[:120]}
-    return {'places': places, 'credits': credits, 'pages': page, 'empty_last': empty_last, 'hit_cap': hit_cap}
+    return {'places': places, 'credits': credits, 'pages': page, 'empty_last': empty_last, 'hit_cap': hit_cap, 'retries': retries}
 
 
 def main():
@@ -405,12 +437,16 @@ def main():
     ap.add_argument('--qps', type=float, help='requests per second your Serper plan allows (else SERPER_QPS in .env)')
     ap.add_argument('--keep-no-website', action='store_true', help='also keep listings with no website')
     ap.add_argument('--keep-no-reviews', action='store_true', help='also keep listings with zero reviews')
+    ap.add_argument('--pass', dest='pass_no', type=int, default=1, metavar='N',
+                    help='run every query again as pass N (2, 3, ...) and add only the businesses earlier passes missed')
     ap.add_argument('--no-resolve', action='store_true', help='skip the pass that turns Google redirect links into real websites')
     ap.add_argument('--resolve-only', action='store_true', help='no searches: only run that pass on the saved file of this run')
     args = ap.parse_args()
     load_env()
     if args.no_resolve and args.resolve_only:
         sys.exit('--no-resolve and --resolve-only cannot be used together.')
+    if args.pass_no < 1:
+        sys.exit('--pass must be 1 or more.')
     if args.limit is not None and args.limit < 1:
         sys.exit('--limit must be 1 or more. (To run everything, leave it out.)')
     if args.max_credits is not None and args.max_credits < 1:
@@ -426,6 +462,7 @@ def main():
         queries = list(csv.DictReader(f))
     queries_in_file = len(queries)
     searches_in_file = len(set(q['search'] for q in queries))
+    order = {s: i for i, s in enumerate(dict.fromkeys(q['search'] for q in queries))}   # place in searches.txt
     if args.limit is not None:
         queries = queries[:args.limit]
     searches = list(dict.fromkeys(q['search'] for q in queries))
@@ -442,7 +479,9 @@ def main():
         with open(done_path, newline='', encoding='utf8') as f:
             for r in csv.DictReader(f, delimiter='\t'):
                 if r.get('query'):
-                    done[r['query']] = r
+                    extra = r.get(None) or []            # a file started before passes existed has no 'pass' header
+                    p = num(r.get('pass') or (extra[0] if extra else 0)) or 1
+                    done[(r['query'], p)] = r
     prior = {}
     if summary_path.exists():
         try:
@@ -454,18 +493,20 @@ def main():
         sys.exit('This run was started with different filters (--keep-no-website / --keep-no-reviews). Finished '
                  'searches are not read again, so a changed filter would not apply to them. Use a new --name '
                  '(run make_queries.py with it) to start again. That costs credits again.')
-    todo = [] if args.resolve_only else [q for q in queries if q['query'] not in done]
+    todo = [] if args.resolve_only else [q for q in queries if (q['query'], args.pass_no) not in done]
     todo_credits = (len(todo) * LIKELY_PAGES[0], len(todo) * LIKELY_PAGES[1])
 
     # ---- the estimate ---------------------------------------------------------------------------------------------
     if args.resolve_only:
         print('Link pass only: no searches will be sent.')
     else:
-        print(f'{len(queries):,} queries in {len(searches)} searches; {len(done):,} already done; {len(todo):,} to run.')
+        already = sum(1 for q in queries if (q['query'], args.pass_no) in done)
+        print(f'{len(queries):,} queries in {len(searches)} searches; {already:,} already done; {len(todo):,} to run.'
+              + (f'  (pass {args.pass_no}: every query is asked again, and only businesses not yet in the file are added)' if args.pass_no > 1 else ''))
         print(f'Cost: at least {len(todo):,} Serper credits (one per page, and every query is at least one page); '
               f'at most {len(todo) * args.max_pages:,} at {args.max_pages} pages a query.')
         print(f'      Likely about {todo_credits[0]:,} to {todo_credits[1]:,} credits: the example runs took '
-              f'{LIKELY_PAGES[0]} to {LIKELY_PAGES[1]} pages a query on average. Yours can differ.')
+              f'{LIKELY_PAGES[0]} to {LIKELY_PAGES[1]} credits a query on average. Yours can differ.')
         print('      The link pass at the end (Serper /resolve) has cost 0 credits in our tests.')
         if args.limit is not None and queries_in_file > len(queries):
             print(f'      --limit {args.limit}: only the first {args.limit} of {queries_in_file:,} queries, so this is a '
@@ -503,9 +544,18 @@ def main():
         end_with_newline(p)
     # ---- the one thing that grows with the list: the set of listing IDs ------------------------------------------
     seen = set()
+    credit_lines = []                                        # "cid<TAB>search number": an earlier search also found it
     if seen_path.exists():
         with open(seen_path, encoding='utf8') as f:
-            seen.update(int(l) for l in f if l.strip().isdigit())
+            for l in f:
+                l = l.strip()
+                if l.isdigit():
+                    seen.add(int(l))
+                elif '\t' in l:
+                    a, b = l.split('\t', 1)
+                    if a.isdigit() and b.isdigit():
+                        credit_lines.append((int(a), int(b)))
+    owner = {}                                               # kept cid -> the earliest search (by number) that found it
     n_rows = 0
     if rows_path.exists():
         with open(rows_path, newline='', encoding='utf8') as f:
@@ -513,6 +563,10 @@ def main():
                 n_rows += 1
                 if (r.get('cid') or '').isdigit():
                     seen.add(int(r['cid']))                  # a row is always seen, even if a stop hit between files
+                    owner[int(r['cid'])] = order.get(r.get('search'), len(order))
+    for cid, si in credit_lines:
+        if cid in owner and si < owner[cid]:
+            owner[cid] = si
     for r in done.values():
         c = per_search.setdefault(r['search'], collections.Counter())
         for k in COUNTERS:
@@ -531,8 +585,10 @@ def main():
     f_done = open(done_path, 'a', newline='', encoding='utf8')
     w_done = csv.writer(f_done, delimiter='\t', lineterminator='\n')
     if new_done:
-        w_done.writerow(DONE_COLUMNS)
+        w_done.writerow(DONE_COLUMNS + ['pass'])
 
+    finished_names = {k[0] for k in done}
+    passes_done = max([k[1] for k in done] + [args.pass_no if todo else 1])
     lock, limiter, stopped = threading.Lock(), Limiter(qps), threading.Event()
     budget = Budget(args.max_credits)
     run = collections.Counter()                              # what this run did
@@ -542,7 +598,8 @@ def main():
         """Take one finished query: dedupe, filter, write. Called with the lock held, one query at a time."""
         c = collections.Counter(places=len(res['places']), credits=res['credits'], pages=res['pages'],
                                 empty_last=res['empty_last'], hit_cap=res['hit_cap'])
-        new_ids = []
+        new_ids, moved = [], []
+        si = order.get(q['search'], len(order))
         for p, page in res['places']:
             try:
                 cid = int(p.get('cid'))
@@ -551,6 +608,9 @@ def main():
                 continue
             if cid in seen:
                 c['dup'] += 1                                # seen before: count it and drop it
+                if si < owner.get(cid, -1):                  # but an earlier search in searches.txt gets the credit
+                    owner[cid] = si
+                    moved.append(cid)
                 continue
             seen.add(cid)
             new_ids.append(cid)
@@ -569,12 +629,14 @@ def main():
                     cid, f'https://www.google.com/maps?cid={cid}', p.get('latitude', ''), p.get('longitude', ''),
                     p.get('position', ''), page, q['search'], q['city'], q['state'], q['zip'], q['query']])
                 c['kept'] += 1
+                owner[cid] = si
                 if website.startswith(GOTO):
                     c['google_links'] += 1
         f_rows.flush()                                       # rows first, then ids, then the "done" line
-        f_seen.write(''.join(f'{cid}\n' for cid in new_ids))
+        f_seen.write(''.join(f'{cid}\n' for cid in new_ids) + ''.join(f'{cid}\t{si}\n' for cid in moved))
         f_seen.flush()
-        w_done.writerow([q['query'], q['search'], c['pages']] + [c[k] for k in COUNTERS])
+        w_done.writerow([q['query'], q['search'], c['pages']] + [c[k] for k in COUNTERS] + [args.pass_no])
+        finished_names.add(q['query'])
         f_done.flush()
         for k in COUNTERS + ('pages',):
             totals[k] += c[k]; run[k] += c[k]
@@ -614,8 +676,9 @@ def main():
                 print(f'    {finished}/{len(todo)} queries  {totals["kept"]:,} rows kept  '
                       f'({time.time() - t0:.0f}s)', end='\r', flush=True)
 
-    # every query of every search goes in at once, in order: the pool, not one search at a time, sets how many
-    # requests are in flight. (Search 1's queries still go first, so search 1 still finds its businesses first.)
+    # every query of every search goes in at once, in a mixed-up order, so near-identical queries (one search, zip
+    # after zip) are not sent back to back: that made empty answers more likely. The pool sets how many are in flight.
+    random.shuffle(todo)
     workers = int(min(400, max(4, qps * 2)))                 # about two requests are in flight for every one a second
     stop_msg = None
     try:
@@ -673,8 +736,12 @@ def main():
     links_found = max(totals['google_links'], link['found'])
     seconds_total = prior.get('seconds', 0) + secs
     failed_credits = prior.get('credits_on_failed_queries', 0) + run['failed_credits']
-    queries_run = len(done) + run['queries']
+    queries_run = len(finished_names)                        # different queries finished at least once
     searches_started = sum(1 for c in per_search.values() if c['queries'])
+    by_number = {i: s for s, i in order.items()}
+    credited = collections.Counter(by_number.get(i) for i in owner.values())
+    for s, c in per_search.items():                          # a business counts for the earliest search that found it
+        c['kept'] = credited.get(s, 0)
     summary = {
         'name': name, 'queries_run': queries_run, 'queries_in_file': queries_in_file,
         'searches_started': searches_started, 'searches_in_file': searches_in_file,
@@ -690,7 +757,7 @@ def main():
         'resolve_credits': prior.get('resolve_credits', 0) + link['credits'],
         'resolve_seconds': round(prior.get('resolve_seconds', 0) + link_secs, 1),
         'searches_ended_on_empty_page': totals['empty_last'], 'searches_that_hit_max_pages': totals['hit_cap'],
-        'max_pages': args.max_pages,
+        'max_pages': args.max_pages, 'passes': passes_done,
         'file_size_bytes': rows_path.stat().st_size, 'seconds': round(seconds_total, 1),
         'credits_this_run': run['credits'] + run['failed_credits'], 'seconds_this_run': round(secs, 1),
         'requests_per_second_this_run': round(budget.requests / secs, 1) if secs > 0 and budget.requests else 0,
