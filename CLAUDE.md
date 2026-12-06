@@ -58,8 +58,8 @@ Do these in order. Do not skip steps.
 7. **The full run.** Only after the yes in step 5. Run `python3 run_queries.py --name <short-name> --yes`. It can take a
    while; say so. `--max-credits` caps one command, not the whole project: credits spent by the trial do not count
    toward it. If you use it, say so, and add up the total yourself. Then report in plain words, using only this run's numbers (never the README's example numbers):
-   how many businesses are in the file, how many repeats it threw away, how many it dropped for having no website or
-   no reviews, what it cost, and the per-search table. If the summary says PARTIAL (a `--limit` run, a stop, or
+   how many businesses are in the file, how many repeats it threw away, how many it set aside for having no website (they are in
+   `out/<name>_no_website.csv`, not thrown away) and how many it dropped for having no reviews, what it cost, and the per-search table. If the summary says PARTIAL (a `--limit` run, a stop, or
    `--max-credits`), say how many queries and searches it covered and that the numbers are not for the whole place.
    The link pass at the end costs no credits.
    If only one search has run, the table cannot say which search adds the least: say that. Otherwise say which search

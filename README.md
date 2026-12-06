@@ -178,7 +178,10 @@ with a limit of 250 requests a second:
   asked again, took 2,341 and 3,190 credits: Google's answers move, so a repeat run does not cost the same. The
   scripts print a range, and `--max-credits` caps a run.
 - 29,496 businesses came back. 25,033 of them (85 percent) were repeats and were thrown away.
-- 1,548 had no website and 345 had no reviews. 2,570 were kept.
+- 1,548 had no website and 345 had no reviews. 2,570 were kept. Since 5 December 2026 the listings with no website
+  are written to `out/<name>_no_website.csv` instead of being thrown away (this run was before that, so it has no
+  such file). Many of them have a website that is not on the listing; finding it is a separate step this folder
+  does not do.
 - 2,125 of the 2,570 kept rows came with a redirect link in `website`. The link pass fixed all 2,125 and `/resolve`
   charged 0 credits. The searches took 113 seconds and the link pass 177 seconds.
 - 58 of the 291 queries ended on an empty page, and 3 stopped at `--max-pages` (20).

@@ -24,7 +24,8 @@ How it works, in five ideas:
   free of repeats, and a crash loses nothing: the row is already on disk.
 
   FILTERS. A row is kept only if the listing has a website and more than zero reviews. No website means we have
-  nothing to read in the next step. Zero reviews is a simple test we chose for "this business is real and open".
+  nothing to read in the next step, so those listings are set aside in their own file, <name>_no_website.csv, with
+  the same columns. They are not worthless: many have a website that is just not on the listing. Zero reviews is a simple test we chose for "this business is real and open".
   It is our rule, not something Google promises. Run once with --keep-no-reviews and open a few of those rows.
 
   REDIRECT LINKS. Sometimes Google gives a redirect link (https://www.google.com/goto?url=...) in the website field
@@ -56,6 +57,7 @@ How it works, in five ideas:
 
 Three files in out/ make a stopped run resumable. All three are only ever added to while searching:
   <name>.csv       the rows we kept
+  <name>_no_website.csv  the listings set aside because Google Maps shows no website for them
   <name>_seen.txt  every cid seen, kept or dropped
   <name>_done.tsv  every finished query, with its counts
 The filters are fixed by the first run: finished queries are not read again, so changing a filter needs a new --name.
@@ -580,6 +582,12 @@ def main():
     w_rows = csv.writer(f_rows)
     if new_file:
         w_rows.writerow(COLUMNS)
+    nw_path = OUT / f'{name}_no_website.csv'                  # listings with no website: set aside, not thrown away
+    new_nw = not nw_path.exists() or nw_path.stat().st_size == 0
+    f_nw = open(nw_path, 'a', newline='', encoding='utf8')
+    w_nw = csv.writer(f_nw)
+    if new_nw:
+        w_nw.writerow(COLUMNS)
     f_seen = open(seen_path, 'a', encoding='utf8')
     new_done = not done_path.exists() or done_path.stat().st_size == 0
     f_done = open(done_path, 'a', newline='', encoding='utf8')
@@ -617,6 +625,14 @@ def main():
             website = text(p.get('website'))
             if not website and not args.keep_no_website:
                 c['no_website'] += 1
+                address = text(p.get('address'))
+                if address.startswith(('Opens', 'Closes', 'Open ', 'Closed')):
+                    address = ''
+                w_nw.writerow([
+                    safe(p.get('title')), safe(p.get('category') or p.get('type')), '',
+                    text(p.get('phoneNumber')), safe(address), p.get('rating', ''), num(p.get('ratingCount')) or '',
+                    cid, f'https://www.google.com/maps?cid={cid}', p.get('latitude', ''), p.get('longitude', ''),
+                    p.get('position', ''), page, q['search'], q['city'], q['state'], q['zip'], q['query']])
             elif not num(p.get('ratingCount')) > 0 and not args.keep_no_reviews:
                 c['no_reviews'] += 1
             else:                                            # a new business that passes: write it and forget it
@@ -633,6 +649,7 @@ def main():
                 if website.startswith(GOTO):
                     c['google_links'] += 1
         f_rows.flush()                                       # rows first, then ids, then the "done" line
+        f_nw.flush()
         f_seen.write(''.join(f'{cid}\n' for cid in new_ids) + ''.join(f'{cid}\t{si}\n' for cid in moved))
         f_seen.flush()
         w_done.writerow([q['query'], q['search'], c['pages']] + [c[k] for k in COUNTERS] + [args.pass_no])
@@ -688,7 +705,7 @@ def main():
     except KeyboardInterrupt:
         stopped.set()
         stop_msg = 'Stopped by you. Everything finished so far is saved; run the same command to carry on.'
-    f_rows.close(); f_seen.close(); f_done.close()
+    f_rows.close(); f_nw.close(); f_seen.close(); f_done.close()
     hard_stop = bool(stop_msg)                               # the key was refused, or you pressed Ctrl-C
     if not stop_msg and budget.skipped:
         stop_msg = (f'Reached the --max-credits limit of {args.max_credits:,}. Queries that would not fit under it '
@@ -785,7 +802,7 @@ def main():
               f'{searches_in_file} searches started. The numbers below are not for the whole place.')
     print(f'Places returned: {totals["places"]:,}')
     print(f'  duplicates dropped:   {totals["dup"]:,}')
-    print(f'  dropped, no website:  {totals["no_website"]:,}')
+    print(f'  set aside, no website: {totals["no_website"]:,}  (in out/{name}_no_website.csv)')
     print(f'  dropped, no reviews:  {totals["no_reviews"]:,}')
     if totals['no_id']:
         print(f'  dropped, no listing ID: {totals["no_id"]:,}')
